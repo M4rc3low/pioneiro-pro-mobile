@@ -19,14 +19,14 @@ Aplicativo mobile local-first para organização pessoal de atividades, horas, e
 ## Destaques
 
 - dashboard com resumo mensal, progresso visual e metas;
-- cronômetro e registro manual de horas;
+- cronômetro persistente e registro manual de horas;
 - edição e exclusão de atividades já salvas;
 - cadastro, busca e acompanhamento de estudantes;
 - agenda para estudos, revisitas, ligações e outros compromissos;
 - localização opcional de estudantes e revisitas;
 - alertas de proximidade com raio configurável e controle de repetição;
 - ativação explícita da proximidade com tratamento de permissões e orientação de segundo plano;
-- notificação nativa Android quando o app está em segundo plano e o processo continua ativo;
+- integração nativa de notificações de proximidade para Android e iOS (iOS em validação);
 - registro de brochuras, folhetos e outras publicações;
 - compartilhamento do relatório mensal pelo menu nativo do Android/iOS;
 - backup protegido por senha com criptografia autenticada e compatibilidade com o JSON antigo;
@@ -96,7 +96,7 @@ O workflow de CI executa:
 O projeto também possui workflows separados para:
 
 - gerar **APK** e **AAB** Android;
-- validar build para **iOS Simulator**;
+- validar build para **iOS Simulator** e archive iOS sem assinatura;
 - preparar releases versionadas no GitHub.
 
 ## Executar localmente
@@ -185,4 +185,4 @@ Consulte [docs/PRIVACY.md](docs/PRIVACY.md) para os detalhes.
 
 ## Status
 
-O branch `main` está preparando a **0.5.2**, com CI automatizada e pipeline de build/release. A última release publicada no GitHub é a **0.5.1**. A publicação definitiva em Google Play e App Store ainda depende de contas, assinaturas e credenciais das respectivas lojas.
+O branch `main` está preparando a **0.5.2**, com CI automatizada e pipeline de build/release. A última release publicada no GitHub é a **0.5.2**. A publicação definitiva em Google Play e App Store ainda depende de contas, assinaturas e credenciais das respectivas lojas.

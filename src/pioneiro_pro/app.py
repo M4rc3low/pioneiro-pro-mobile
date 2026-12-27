@@ -557,6 +557,7 @@ class PioneiroProApp:
                 self.atividades,
                 self.configuracoes,
                 self.exportacao,
+                on_changed=lambda: self.navigate("relatorios"),
             )
         elif key == "configuracoes":
             control = configuracoes_view(

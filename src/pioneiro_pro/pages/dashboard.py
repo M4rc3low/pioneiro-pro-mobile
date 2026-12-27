@@ -111,7 +111,7 @@ def dashboard_view(
 
     try:
         meta_horas = max(0, int(float(config["meta_horas_mes"])))
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, OverflowError):
         meta_horas = 0
     meta_minutos = meta_horas * 60
     progresso = min(1.0, total / meta_minutos) if meta_minutos else 0.0
@@ -126,7 +126,7 @@ def dashboard_view(
         text_align=ft.TextAlign.CENTER,
     )
     timer_status = ft.Text(
-        "Em atividade" if cronometro and cronometro.rodando else "Pronto para iniciar",
+        "Em atividade" if cronometro and cronometro.rodando else ("Pausado" if cronometro and cronometro.segundos() else "Pronto para iniciar"),
         size=10,
         color=ft.Colors.WHITE_70,
     )
@@ -143,10 +143,11 @@ def dashboard_view(
             await asyncio.sleep(1)
 
     def iniciar_timer(_):
-        if not cronometro:
+        if not cronometro or cronometro.rodando:
             return
         cronometro.iniciar()
         timer_status.value = "Em atividade"
+        atualizar_botao()
         timer_status.update()
         if page:
             page.run_task(atualizar_timer_home)
@@ -157,6 +158,7 @@ def dashboard_view(
         cronometro.pausar()
         timer_text.value = cronometro.texto()
         timer_status.value = "Pausado"
+        atualizar_botao()
         timer_text.update()
         timer_status.update()
 
@@ -166,8 +168,29 @@ def dashboard_view(
         cronometro.zerar()
         timer_text.value = cronometro.texto()
         timer_status.value = "Pronto para iniciar"
+        atualizar_botao()
         timer_text.update()
         timer_status.update()
+
+    def alternar_timer(event):
+        if cronometro and cronometro.rodando:
+            pausar_timer(event)
+        else:
+            iniciar_timer(event)
+
+    def atualizar_botao():
+        ativo = bool(cronometro and cronometro.rodando)
+        botao_timer.icon = ft.Icons.PAUSE_ROUNDED if ativo else ft.Icons.PLAY_ARROW_ROUNDED
+        botao_timer.tooltip = "Pausar" if ativo else "Iniciar"
+        botao_timer.update()
+
+    botao_timer = ft.IconButton(
+        icon=ft.Icons.PAUSE_ROUNDED if cronometro and cronometro.rodando else ft.Icons.PLAY_ARROW_ROUNDED,
+        icon_size=29,
+        icon_color=ft.Colors.WHITE,
+        tooltip="Pausar" if cronometro and cronometro.rodando else "Iniciar",
+        on_click=alternar_timer,
+    )
 
     if cronometro and cronometro.rodando and page:
         page.run_task(atualizar_timer_home)
@@ -180,7 +203,7 @@ def dashboard_view(
                 ft.Row(
                     alignment=ft.MainAxisAlignment.SPACE_BETWEEN,
                     controls=[
-                        ft.Text("Tempo de hoje", size=17, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
+                        ft.Text("Cronômetro", size=17, weight=ft.FontWeight.BOLD, color=ft.Colors.WHITE),
                         ft.Container(
                             padding=ft.Padding.symmetric(horizontal=12, vertical=7),
                             border_radius=15,
@@ -209,12 +232,7 @@ def dashboard_view(
                             border_radius=32,
                             gradient=ft.LinearGradient(colors=["#22C7F2", "#087CF0"]),
                             alignment=ft.Alignment.CENTER,
-                            content=ft.IconButton(
-                                icon=ft.Icons.PAUSE_ROUNDED if cronometro and cronometro.rodando else ft.Icons.PLAY_ARROW_ROUNDED,
-                                icon_size=29,
-                                icon_color=ft.Colors.WHITE,
-                                on_click=pausar_timer if cronometro and cronometro.rodando else iniciar_timer,
-                            ),
+                            content=botao_timer,
                         ),
                         ft.IconButton(icon=ft.Icons.TIMER_OUTLINED, icon_color="#8EDCFF", tooltip="Registrar", on_click=lambda _: on_navigate("registrar")),
                     ],

@@ -157,6 +157,16 @@ class BackupService:
                     for tabela in self.TABLES
                 }
 
+                # Permissions and device credentials are local to the destination.
+                device_keys = ("proximidade_ativa", "bloqueio_local")
+                device_settings = {
+                    row["chave"]: row["valor"]
+                    for row in connection.execute(
+                        "SELECT chave, valor FROM configuracoes WHERE chave IN (?, ?)",
+                        device_keys,
+                    )
+                }
+
                 for tabela in ("visitas", "atividades", "estudantes", "configuracoes"):
                     connection.execute(f"DELETE FROM {tabela}")
 
@@ -166,6 +176,8 @@ class BackupService:
                         raise ValueError(f"Dados inválidos na tabela {tabela}.")
 
                     for registro in registros:
+                        if tabela == "configuracoes" and registro.get("chave") in device_keys:
+                            continue
                         colunas = list(registro.keys())
                         if not set(colunas) <= allowed_columns[tabela]:
                             raise ValueError(
@@ -179,6 +191,9 @@ class BackupService:
                             f"INSERT INTO {tabela} ({nomes}) VALUES ({placeholders})",
                             valores,
                         )
+
+                for key, value in device_settings.items():
+                    connection.execute("INSERT INTO configuracoes (chave, valor) VALUES (?, ?)", (key, value))
 
                 inconsistencias = connection.execute(
                     "PRAGMA foreign_key_check"

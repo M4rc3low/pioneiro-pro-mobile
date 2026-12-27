@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, time
 
 import flet as ft
 
@@ -43,7 +43,7 @@ def agenda_view(
             for item in estudantes.listar()
         ],
     )
-    data = ft.TextField(label="Data", value=date.today().isoformat())
+    data = ft.TextField(label="Data (AAAA-MM-DD)", value=date.today().isoformat())
     horario = ft.TextField(label="Horário", hint_text="Ex.: 19:30")
     tipo = ft.Dropdown(
         label="Tipo",
@@ -188,14 +188,14 @@ def agenda_view(
                 horario.value = visita["horario"]
                 tipo.value = visita["tipo"]
                 observacao.value = visita["observacao"]
-                lembrete.value = str(visita.get("lembrar_minutos_antes") or 30)
+                lembrete.value = str(visita.get("lembrar_minutos_antes", 30))
                 raio_proximidade.value = str(visita.get("raio_alerta_m") or 200)
-                localizacao["lat"] = visita.get("latitude")
-                localizacao["lon"] = visita.get("longitude")
+                localizacao["lat"] = visita.get("latitude_propria")
+                localizacao["lon"] = visita.get("longitude_propria")
                 localizacao_status.value = (
                     "Localização específica salva para este compromisso."
-                    if visita.get("latitude") is not None
-                    and visita.get("longitude") is not None
+                    if localizacao["lat"] is not None
+                    and localizacao["lon"] is not None
                     else "Usará a localização do estudante, se houver."
                 )
                 titulo_form.value = "Editar compromisso"
@@ -373,8 +373,15 @@ def agenda_view(
         atualizar_se_montado(localizacao_status, mensagem)
 
     def salvar(_):
-        if not (data.value or "").strip():
-            mensagem.value = "Informe a data."
+        try:
+            data_valida = date.fromisoformat((data.value or "").strip()).isoformat()
+            horario_valido = (horario.value or "").strip()
+            if horario_valido:
+                if len(horario_valido) != 5 or horario_valido[2] != ":":
+                    raise ValueError("Horário")
+                horario_valido = time.fromisoformat(horario_valido).strftime("%H:%M")
+        except ValueError:
+            mensagem.value = "Informe uma data válida (AAAA-MM-DD) e horário HH:MM."
             mensagem.color = DANGER
             atualizar_se_montado(mensagem)
             return
@@ -383,8 +390,8 @@ def agenda_view(
 
         params = dict(
             estudante_id=estudante_id,
-            data=(data.value or "").strip(),
-            horario=(horario.value or "").strip(),
+            data=data_valida,
+            horario=horario_valido,
             tipo=tipo.value or "estudo",
             observacao=observacao.value or "",
             lembrar_minutos_antes=int(lembrete.value or 30),
@@ -404,9 +411,11 @@ def agenda_view(
             mensagem.value = "Compromisso atualizado."
 
         on_geofence_changed()
+        aviso = mensagem.value
+        limpar_form()
+        mensagem.value = aviso
         mensagem.color = SUCCESS
         mensagem.update()
-        limpar_form()
         carregar()
         lista.update()
 

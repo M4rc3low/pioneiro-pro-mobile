@@ -58,9 +58,18 @@ class CronometroService:
             self._inicio_persistido = time.time()
             self._salvar()
 
+    def _elapsed_running(self) -> float:
+        if self._inicio is None:
+            return 0.0
+        elapsed = max(0.0, time.monotonic() - self._inicio)
+        if self._storage is not None and self._inicio_persistido is not None:
+            # Device suspension may stop the monotonic clock. Wall time includes sleep.
+            elapsed = max(elapsed, time.time() - self._inicio_persistido)
+        return elapsed
+
     def pausar(self) -> None:
         if self._inicio is not None:
-            self._acumulado += max(0.0, time.monotonic() - self._inicio)
+            self._acumulado += self._elapsed_running()
             self._inicio = None
             self._inicio_persistido = None
             self._salvar()
@@ -74,7 +83,7 @@ class CronometroService:
     def segundos(self) -> int:
         total = self._acumulado
         if self._inicio is not None:
-            total += max(0.0, time.monotonic() - self._inicio)
+            total += self._elapsed_running()
         return max(0, int(total))
 
     def minutos_para_registro(self) -> int:

@@ -64,3 +64,33 @@ def test_csv_neutraliza_formula(tmp_path):
     repo = AtividadeRepository(db)
     repo.criar("2026-12-27", "ministerio", 60, "=1+1")
     assert "'=1+1" in ExportacaoService(repo).relatorio_csv().decode("utf-8-sig")
+
+
+def test_backup_nao_transfere_permissoes_entre_aparelhos(tmp_path):
+    from pioneiro_pro.repositories import ConfiguracaoRepository
+    origem = Database(tmp_path / "origem.db")
+    destino = Database(tmp_path / "destino.db")
+    origem.initialize()
+    destino.initialize()
+    config = ConfiguracaoRepository(origem)
+    config.definir("proximidade_ativa", 1)
+    config.definir("bloqueio_local", 1)
+    BackupService(destino).restaurar_bytes(BackupService(origem).exportar_bytes())
+    config = ConfiguracaoRepository(destino)
+    assert config.obter("proximidade_ativa") == "0"
+    assert config.obter("bloqueio_local") == "0"
+
+
+def test_visita_distingue_localizacao_herdada(tmp_path):
+    from pioneiro_pro.repositories import EstudanteRepository, VisitaRepository
+    db = Database(tmp_path / "app.db")
+    db.initialize()
+    students = EstudanteRepository(db)
+    visits = VisitaRepository(db)
+    student = students.criar("Ana")
+    students.atualizar_localizacao(student, -23.5, -46.5)
+    visits.criar("2099-12-27", "12:00", "revisita", estudante_id=student)
+    visit = visits.listar()[0]
+    assert visit["latitude"] == -23.5
+    assert visit["latitude_propria"] is None
+    assert visit["longitude_propria"] is None

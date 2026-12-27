@@ -11,6 +11,7 @@
 
 ## Gestão pessoal
 - [x] Cronômetro em tempo real
+- [x] Persistência do cronômetro após encerramento do processo
 - [x] Edição e exclusão de atividades
 - [x] Perfil completo de estudantes
 - [x] Histórico de estudos e revisitas
@@ -44,7 +45,7 @@
 - [x] orientação para permissão de localização em segundo plano
 - [x] notificação nativa Android quando o processo continua ativo em segundo plano
 - [ ] geofencing/notificação confiável com o processo totalmente encerrado
-- [ ] equivalente de notificação nativa de proximidade no iOS
+- [ ] validar integração de notificações nativas de proximidade no iOS (implementação em revisão)
 
 ## Experiência mobile
 - [x] Onboarding

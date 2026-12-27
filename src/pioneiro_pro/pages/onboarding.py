@@ -26,7 +26,7 @@ def onboarding_view(
         try:
             mensal = max(0, int(float(meta_mes.value or 0)))
             anual = max(0, int(float(meta_ano.value or 0)))
-        except ValueError:
+        except (ValueError, OverflowError):
             mensagem.value = "Informe metas usando apenas números."
             mensagem.color = DANGER
             mensagem.update()
