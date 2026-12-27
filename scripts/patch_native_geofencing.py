@@ -51,7 +51,30 @@ def patch_generated(generated_dart: Path) -> None:
     generated_dart.write_text(text, encoding="utf-8")
 
 
-def patch_project(project_root: Path) -> None:
+def patch_ios_delegate(delegate: Path) -> None:
+    """Register Flutter plugins in the iOS background geofencing engine."""
+    text = delegate.read_text(encoding="utf-8")
+    # The v2 pod/module is geofencing_service (not the old plugin name).
+    import_line = "import geofencing_service"
+    text = text.replace("import flutter_geofence_plugin\n", "")
+    callback = (
+        "    FlutterGeofencePlugin.setPluginRegistrantCallback { registry in\n"
+        "      GeneratedPluginRegistrant.register(with: registry)\n"
+        "    }\n"
+    )
+    if import_line not in text:
+        if "import Flutter" not in text:
+            raise RuntimeError("Import Flutter não encontrado no AppDelegate.")
+        text = text.replace("import Flutter", "import Flutter\n" + import_line, 1)
+    if "FlutterGeofencePlugin.setPluginRegistrantCallback" not in text:
+        marker = "    return super.application("
+        if marker not in text:
+            raise RuntimeError("AppDelegate iOS sem retorno de inicialização esperado.")
+        text = text.replace(marker, callback + marker, 1)
+    delegate.write_text(text, encoding="utf-8")
+
+
+def patch_project(project_root: Path, ios: bool = False) -> None:
     pubspec = project_root / "pubspec.yaml"
     generated_dart = project_root / "lib" / "flet_generated.dart"
 
@@ -64,6 +87,8 @@ def patch_project(project_root: Path) -> None:
 
     patch_pubspec(pubspec)
     patch_generated(generated_dart)
+    if ios:
+        patch_ios_delegate(project_root / "ios" / "Runner" / "AppDelegate.swift")
 
 
 def main() -> None:
@@ -74,8 +99,9 @@ def main() -> None:
         default="build/flutter",
         help="Diretório do projeto Flutter gerado pelo Flet.",
     )
+    parser.add_argument("--ios", action="store_true", help="Integra também o AppDelegate iOS.")
     args = parser.parse_args()
-    patch_project(Path(args.project_root))
+    patch_project(Path(args.project_root), ios=args.ios)
 
 
 if __name__ == "__main__":

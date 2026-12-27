@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta
 
 import flet as ft
@@ -46,7 +47,7 @@ class PioneiroProApp:
         self.visitas = VisitaRepository(self.database)
         self.configuracoes = ConfiguracaoRepository(self.database)
 
-        self.cronometro = CronometroService()
+        self.cronometro = CronometroService(self.database.path.with_suffix(".timer.json"))
         self.backup = BackupService(self.database)
         self.exportacao = ExportacaoService(self.atividades)
         self.lembretes = LembreteService(self.visitas)
@@ -56,6 +57,7 @@ class PioneiroProApp:
         self.geolocator = None
         self.notifications = None
         self.native_geofencing = None
+        self._geofence_sync_lock = asyncio.Lock()
         self._app_em_primeiro_plano = True
         self._background_since: datetime | None = None
         self._bloqueado = False
@@ -166,9 +168,9 @@ class PioneiroProApp:
             config = ftg.GeolocatorIosConfiguration(
                 accuracy=ftg.GeolocatorPositionAccuracy.HIGH,
                 distance_filter=50,
-                allow_background_location_updates=True,
+                allow_background_location_updates=False,
                 pause_location_updates_automatically=True,
-                show_background_location_indicator=True,
+                show_background_location_indicator=False,
             )
         else:
             config = ftg.GeolocatorConfiguration(
@@ -180,7 +182,7 @@ class PioneiroProApp:
             configuration=config,
             on_position_change=(
                 None
-                if self.page.platform == ft.PagePlatform.ANDROID
+                if self.page.platform in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS)
                 else self._on_position_change
             ),
             on_error=self._on_location_error,
@@ -188,7 +190,7 @@ class PioneiroProApp:
         self.page.services.append(self.geolocator)
 
     def _configurar_geofencing_nativo(self) -> None:
-        if self.page.platform != ft.PagePlatform.ANDROID:
+        if self.page.platform not in (ft.PagePlatform.ANDROID, ft.PagePlatform.IOS):
             return
 
         self.native_geofencing = NativeGeofencingService()
@@ -203,7 +205,7 @@ class PioneiroProApp:
             await self.native_geofencing.initialize()
             await self._sincronizar_geofences_nativos()
 
-            if await self.native_geofencing.is_background_restricted():
+            if self.page.platform == ft.PagePlatform.ANDROID and await self.native_geofencing.is_background_restricted():
                 self.page.show_dialog(
                     ft.SnackBar(
                         content=ft.Text(
@@ -235,19 +237,34 @@ class PioneiroProApp:
         if self.native_geofencing is None:
             return
 
-        if self.configuracoes.obter("proximidade_ativa", "0") != "1":
-            await self.native_geofencing.clear_regions()
-            return
+        async with self._geofence_sync_lock:
+            try:
+                if self.configuracoes.obter("proximidade_ativa", "0") != "1":
+                    await self.native_geofencing.clear_regions()
+                    return
 
-        await self.native_geofencing.sync_regions(
-            self.proximidade.regioes_geofence()
-        )
+                limite = 20 if self.page.platform == ft.PagePlatform.IOS else 100
+                await self.native_geofencing.sync_regions(
+                    self.proximidade.regioes_geofence(limite)
+                )
+            except Exception:
+                if not self._bloqueado and self.configuracoes.obter("proximidade_ativa", "0") == "1":
+                    self.page.show_dialog(ft.SnackBar(
+                        content=ft.Text("Não foi possível atualizar os locais monitorados. Confira as permissões de localização e notificações."),
+                        show_close_icon=True,
+                    ))
 
     async def _processar_geofence_pendente(self) -> None:
         if self.native_geofencing is None:
             return
 
-        evento = await self.native_geofencing.consume_last_event()
+        if self._bloqueado or self.configuracoes.obter("proximidade_ativa", "0") != "1":
+            return
+
+        try:
+            evento = await self.native_geofencing.consume_last_event()
+        except Exception:
+            return
         if not evento:
             return
 
@@ -284,7 +301,7 @@ class PioneiroProApp:
 
     def _on_position_change(self, event) -> None:
         config = self.configuracoes.todas()
-        if config.get("proximidade_ativa", "0") != "1":
+        if self._bloqueado or config.get("proximidade_ativa", "0") != "1":
             return
 
         encontrados = self.proximidade.verificar(
@@ -295,6 +312,8 @@ class PioneiroProApp:
             return
 
         item = encontrados[0]
+        for outro in encontrados[1:]:
+            self.proximidade.liberar_alerta(str(outro["chave"]))
         distancia = item["distancia_m"]
         texto = f'{item["nome"]} está a aproximadamente {distancia} m.'
 
@@ -369,6 +388,8 @@ class PioneiroProApp:
         self._ativar_shell()
         self.navigate("dashboard")
         self._mostrar_lembrete_do_dia()
+        if self.native_geofencing is not None:
+            await self._processar_geofence_pendente()
 
     def _ativar_shell(self) -> None:
         self.page.navigation_bar = self.nav
@@ -480,6 +501,7 @@ class PioneiroProApp:
     def _dados_restaurados(self) -> None:
         config = self.configuracoes.todas()
         self.page.theme_mode = ft.ThemeMode.DARK
+        self._agendar_sync_geofences()
         self.navigate("dashboard")
 
     def navigate(self, key: str, update_nav: bool = True, **kwargs) -> None:
@@ -535,6 +557,7 @@ class PioneiroProApp:
                 self.atividades,
                 self.configuracoes,
                 self.exportacao,
+                on_changed=lambda: self.navigate("relatorios"),
             )
         elif key == "configuracoes":
             control = configuracoes_view(

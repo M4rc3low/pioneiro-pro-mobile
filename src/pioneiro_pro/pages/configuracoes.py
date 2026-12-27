@@ -169,7 +169,7 @@ def configuracoes_view(
         on_proximity_changed()
 
         if native_geofencing is not None:
-            set_mensagem("Avisos nativos por proximidade ativados.")
+            set_mensagem("Permissões concedidas. Atualizando os locais monitorados.")
         elif background_location_granted(resultado.permission):
             set_mensagem("Avisos por proximidade ativados.")
         else:
@@ -249,8 +249,8 @@ def configuracoes_view(
         try:
             mensal = max(0, int(float(meta_mes.value or 0)))
             anual = max(0, int(float(meta_ano.value or 0)))
-        except ValueError:
-            set_mensagem("As metas precisam ser números.", False)
+        except (ValueError, OverflowError):
+            set_mensagem("As metas precisam ser números válidos.", False)
             return
 
         configuracoes.definir("nome_pioneiro", (nome.value or "").strip())
@@ -390,9 +390,24 @@ def configuracoes_view(
                 return
 
             if not backup.eh_backup_protegido(conteudo):
-                backup.restaurar_bytes(conteudo)
-                set_mensagem("Backup restaurado. Os dados foram recarregados.")
-                on_restored()
+                def confirmar_json(_event):
+                    page.pop_dialog()
+                    try:
+                        backup.restaurar_bytes(conteudo)
+                        set_mensagem("Backup restaurado. Os dados foram recarregados.")
+                        on_restored()
+                    except Exception as exc:
+                        set_mensagem(f"Não foi possível restaurar o backup: {exc}", False)
+
+                page.show_dialog(ft.AlertDialog(
+                    modal=True,
+                    title=ft.Text("Substituir dados atuais?"),
+                    content=ft.Text("A restauração substitui todos os registros, estudantes, agenda e configurações atuais. Faça um backup antes de continuar."),
+                    actions=[
+                        ft.TextButton("Cancelar", on_click=lambda _: page.pop_dialog()),
+                        ft.FilledButton("Substituir dados", on_click=confirmar_json),
+                    ],
+                ))
                 return
 
             senha = ft.TextField(
@@ -431,7 +446,7 @@ def configuracoes_view(
                         spacing=10,
                         controls=[
                             ft.Text(
-                                "Informe a senha usada quando este backup foi criado.",
+                                "A restauração substitui todos os dados atuais. Faça um backup antes de continuar e informe a senha do arquivo selecionado.",
                                 size=12,
                             ),
                             senha,
@@ -567,7 +582,7 @@ def configuracoes_view(
                         ft.Text(
                             "Ao ativar, o app pode usar sua localização em segundo plano "
                             "para comparar sua posição com locais que você cadastrou. "
-                            "As coordenadas permanecem no aparelho.",
+                            "As coordenadas permanecem no aparelho. O sistema limita o monitoramento a até 20 locais no iOS e 100 no Android; revisitas têm prioridade.",
                             size=11,
                             color=ft.Colors.GREY_500,
                         ),

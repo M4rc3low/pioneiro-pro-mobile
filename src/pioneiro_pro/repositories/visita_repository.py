@@ -57,6 +57,8 @@ class VisitaRepository:
                 v.concluida,
                 v.lembrar_minutos_antes,
                 v.notificado,
+                v.latitude AS latitude_propria,
+                v.longitude AS longitude_propria,
                 COALESCE(v.latitude, e.latitude) AS latitude,
                 COALESCE(v.longitude, e.longitude) AS longitude,
                 COALESCE(v.raio_alerta_m, e.raio_alerta_m, 200) AS raio_alerta_m,

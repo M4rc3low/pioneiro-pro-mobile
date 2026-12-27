@@ -26,7 +26,7 @@ def registrar_view(
     is_visible,
     on_saved,
 ) -> ft.Control:
-    data = ft.TextField(label="Data", value=date.today().isoformat())
+    data = ft.TextField(label="Data (AAAA-MM-DD)", value=date.today().isoformat())
     tipo = ft.Dropdown(
         label="Tipo de atividade",
         value="ministerio",
@@ -69,6 +69,8 @@ def registrar_view(
         max_lines=4,
     )
     mensagem = ft.Text(size=12)
+    tempo_transferido = False
+    salvando = False
 
     cronometro_texto = ft.Text(
         cronometro.texto(),
@@ -96,6 +98,10 @@ def registrar_view(
             await asyncio.sleep(1)
 
     def iniciar(_):
+        nonlocal tempo_transferido
+        tempo_transferido = False
+        if cronometro.rodando:
+            return
         cronometro.iniciar()
         status_texto.value = "Em andamento"
         status_texto.update()
@@ -109,6 +115,8 @@ def registrar_view(
         status_texto.update()
 
     def zerar(_):
+        nonlocal tempo_transferido
+        tempo_transferido = False
         cronometro.zerar()
         cronometro_texto.value = cronometro.texto()
         status_texto.value = "Pronto para iniciar"
@@ -116,7 +124,14 @@ def registrar_view(
         status_texto.update()
 
     def usar_tempo(_):
+        nonlocal tempo_transferido
+        cronometro.pausar()
+        cronometro_texto.value = cronometro.texto()
+        status_texto.value = "Pausado"
+        cronometro_texto.update()
+        status_texto.update()
         total = cronometro.minutos_para_registro()
+        tempo_transferido = total > 0
         horas.value = str(total // 60)
         minutos.value = str(total % 60)
         horas.update()
@@ -126,7 +141,11 @@ def registrar_view(
         mensagem.update()
 
     def salvar(_):
+        nonlocal salvando
+        if salvando:
+            return
         try:
+            data_valida = date.fromisoformat((data.value or "").strip()).isoformat()
             h = max(0, int(horas.value or 0))
             m = max(0, int(minutos.value or 0))
             total = h * 60 + m
@@ -134,7 +153,7 @@ def registrar_view(
             qtd_folhetos = max(0, int(folhetos.value or 0))
             qtd_outras = max(0, int(outras_publicacoes.value or 0))
         except ValueError:
-            mensagem.value = "Use apenas números nos campos de tempo e publicações."
+            mensagem.value = "Confira a data (AAAA-MM-DD) e os campos numéricos."
             mensagem.color = DANGER
             mensagem.update()
             return
@@ -145,16 +164,25 @@ def registrar_view(
             mensagem.update()
             return
 
-        atividades.criar(
-            data=data.value or date.today().isoformat(),
-            tipo=tipo.value or "ministerio",
-            minutos=total,
-            observacao=observacao.value or "",
-            brochuras=qtd_brochuras,
-            folhetos=qtd_folhetos,
-            outras_publicacoes=qtd_outras,
-        )
-        cronometro.zerar()
+        salvando = True
+        try:
+            atividades.criar(
+                data=data_valida,
+                tipo=tipo.value or "ministerio",
+                minutos=total,
+                observacao=observacao.value or "",
+                brochuras=qtd_brochuras,
+                folhetos=qtd_folhetos,
+                outras_publicacoes=qtd_outras,
+            )
+        except Exception:
+            salvando = False
+            mensagem.value = "Não foi possível salvar. Tente novamente."
+            mensagem.color = DANGER
+            mensagem.update()
+            return
+        if tempo_transferido and not cronometro.rodando:
+            cronometro.zerar()
         on_saved()
 
     if cronometro.rodando:

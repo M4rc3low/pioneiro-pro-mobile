@@ -36,17 +36,18 @@ def relatorios_view(
     atividades: AtividadeRepository,
     configuracoes: ConfiguracaoRepository,
     exportacao: ExportacaoService,
+    on_changed=None,
 ) -> ft.Control:
     hoje = date.today()
     config = configuracoes.todas()
 
     try:
         meta_mes_min = int(float(config["meta_horas_mes"])) * 60
-    except ValueError:
+    except (ValueError, OverflowError, TypeError):
         meta_mes_min = 0
     try:
         meta_ano_min = int(float(config["meta_horas_ano"])) * 60
-    except ValueError:
+    except (ValueError, OverflowError, TypeError):
         meta_ano_min = 0
 
     total_mes = atividades.total_minutos_mes()
@@ -80,7 +81,7 @@ def relatorios_view(
         ],
     )
 
-    edit_data = ft.TextField(label="Data")
+    edit_data = ft.TextField(label="Data (AAAA-MM-DD)")
     edit_tipo = ft.Dropdown(
         label="Tipo",
         options=[
@@ -137,12 +138,17 @@ def relatorios_view(
 
     def salvar_edicao(_):
         try:
-            total = int(edit_horas.value or 0) * 60 + int(edit_minutos.value or 0)
+            data_valida = date.fromisoformat((edit_data.value or "").strip()).isoformat()
+            h = int(edit_horas.value or 0)
+            m = int(edit_minutos.value or 0)
+            if h < 0 or m < 0:
+                raise ValueError("Tempo negativo")
+            total = h * 60 + m
             qtd_brochuras = max(0, int(edit_brochuras.value or 0))
             qtd_folhetos = max(0, int(edit_folhetos.value or 0))
             qtd_outras = max(0, int(edit_outras.value or 0))
         except ValueError:
-            edit_msg.value = "Tempo e publicações precisam ser números."
+            edit_msg.value = "Confira a data (AAAA-MM-DD) e os campos numéricos."
             edit_msg.color = DANGER
             edit_msg.update()
             return
@@ -155,7 +161,7 @@ def relatorios_view(
 
         atividades.atualizar(
             int(editor_id["value"]),
-            edit_data.value or hoje.isoformat(),
+            data_valida,
             edit_tipo.value or "ministerio",
             total,
             edit_obs.value or "",
@@ -164,7 +170,10 @@ def relatorios_view(
             qtd_outras,
         )
         fechar_editor()
-        carregar_atividades()
+        if on_changed:
+            on_changed()
+        else:
+            carregar_atividades()
 
     def pedir_exclusao(_, atividade_id: int):
         excluir_id["value"] = atividade_id
@@ -180,7 +189,10 @@ def relatorios_view(
         if excluir_id["value"] is not None:
             atividades.excluir(int(excluir_id["value"]))
         cancelar_exclusao()
-        carregar_atividades()
+        if on_changed:
+            on_changed()
+        else:
+            carregar_atividades()
 
     def activity_card(item: dict) -> ft.Container:
         publicacoes = sum(
@@ -403,7 +415,7 @@ def relatorios_view(
 
     async def compartilhar_relatorio(_):
         await ft.Share().share_text(
-            relatorio_mensal,
+            exportacao.relatorio_mensal_texto(),
             subject="Relatório mensal - Pioneiro Pro",
             title="Compartilhar relatório mensal",
         )

@@ -85,12 +85,12 @@ class BackupService:
             payload = json.loads(conteudo.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError):
             return False
-        return payload.get("formato") == self.PROTECTED_FORMAT
+        return isinstance(payload, dict) and payload.get("formato") == self.PROTECTED_FORMAT
 
     def restaurar_protegido_bytes(self, conteudo: bytes, password: str) -> None:
         try:
             envelope = json.loads(conteudo.decode("utf-8"))
-            if envelope.get("formato") != self.PROTECTED_FORMAT:
+            if not isinstance(envelope, dict) or envelope.get("formato") != self.PROTECTED_FORMAT:
                 raise ValueError("Arquivo de backup protegido inválido.")
             if envelope.get("versao") != self.PROTECTED_VERSION:
                 raise ValueError("Versão de backup protegido não suportada.")
@@ -128,14 +128,20 @@ class BackupService:
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ValueError("Arquivo de backup inválido.") from exc
 
-        if payload.get("formato") != self.FORMAT:
+        if not isinstance(payload, dict) or payload.get("formato") != self.FORMAT:
             raise ValueError("Arquivo de backup inválido.")
         if payload.get("versao") != 1:
             raise ValueError("Versão de backup não suportada.")
 
         dados = payload.get("dados")
-        if not isinstance(dados, dict):
-            raise ValueError("Backup sem dados válidos.")
+        if not isinstance(dados, dict) or not all(tabela in dados for tabela in self.TABLES):
+            raise ValueError("Backup incompleto: nenhuma alteração foi realizada.")
+        for tabela in self.TABLES:
+            registros = dados[tabela]
+            if not isinstance(registros, list) or any(
+                not isinstance(registro, dict) or not registro for registro in registros
+            ):
+                raise ValueError(f"Dados inválidos na tabela {tabela}.")
 
         with self.database.connect() as connection:
             connection.execute("PRAGMA foreign_keys = OFF")
@@ -151,18 +157,27 @@ class BackupService:
                     for tabela in self.TABLES
                 }
 
+                # Permissions and device credentials are local to the destination.
+                device_keys = ("proximidade_ativa", "bloqueio_local")
+                device_settings = {
+                    row["chave"]: row["valor"]
+                    for row in connection.execute(
+                        "SELECT chave, valor FROM configuracoes WHERE chave IN (?, ?)",
+                        device_keys,
+                    )
+                }
+
                 for tabela in ("visitas", "atividades", "estudantes", "configuracoes"):
                     connection.execute(f"DELETE FROM {tabela}")
 
                 for tabela in self.TABLES:
-                    registros = dados.get(tabela, [])
+                    registros = dados[tabela]
                     if not isinstance(registros, list):
                         raise ValueError(f"Dados inválidos na tabela {tabela}.")
 
                     for registro in registros:
-                        if not isinstance(registro, dict) or not registro:
+                        if tabela == "configuracoes" and registro.get("chave") in device_keys:
                             continue
-
                         colunas = list(registro.keys())
                         if not set(colunas) <= allowed_columns[tabela]:
                             raise ValueError(
@@ -176,6 +191,9 @@ class BackupService:
                             f"INSERT INTO {tabela} ({nomes}) VALUES ({placeholders})",
                             valores,
                         )
+
+                for key, value in device_settings.items():
+                    connection.execute("INSERT INTO configuracoes (chave, valor) VALUES (?, ?)", (key, value))
 
                 inconsistencias = connection.execute(
                     "PRAGMA foreign_key_check"

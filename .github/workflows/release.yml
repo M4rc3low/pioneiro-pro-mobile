@@ -180,7 +180,7 @@ jobs:
       - name: Configurar Flutter
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: "3.44.8"
+          flutter-version: "3.47.5"
           channel: stable
           cache: true
 
@@ -189,8 +189,53 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e .
 
-      - name: Construir iOS Simulator
-        run: flet build ios-simulator --no-rich-output --yes
+      - name: Gerar projeto Flutter e empacotar Python
+        shell: bash
+        run: |
+          set +e
+          flet build ios-simulator --no-rich-output --yes
+          FLET_STATUS=$?
+          set -e
+          if [ ! -d build/flutter ]; then
+            exit "$FLET_STATUS"
+          fi
+
+      - name: Integrar geofencing nativo iOS
+        run: python scripts/patch_native_geofencing.py build/flutter --ios
+
+      - name: Validar dependências Flutter
+        working-directory: build/flutter
+        run: flutter pub get
+
+      - name: Recompilar iOS com extensão nativa
+        shell: bash
+        working-directory: build/flutter
+        env:
+          SERIOUS_PYTHON_SITE_PACKAGES: ${{ github.workspace }}/build/site-packages
+        run: |
+          APP_VERSION="$(python - <<'PY'
+          import tomllib
+          with open("../../pyproject.toml", "rb") as f:
+              print(tomllib.load(f)["project"]["version"])
+          PY
+          )"
+          BUILD_NUMBER="$GITHUB_RUN_NUMBER"
+          if [ "ios-simulator" = "ipa" ]; then
+            flutter build ipa --release --no-codesign --build-name "$APP_VERSION" --build-number "$BUILD_NUMBER"
+          else
+            flutter build ios --simulator --debug --build-name "$APP_VERSION" --build-number "$BUILD_NUMBER"
+            rm -rf ../ios-simulator
+            mkdir -p ../ios-simulator
+            shopt -s nullglob
+            apps=(build/ios/iphonesimulator/*.app)
+            if [ "${#apps[@]}" -ne 1 ] || [ ! -f "${apps[0]}/Info.plist" ]; then
+              echo "Esperado exatamente um aplicativo iOS compilado com Info.plist."
+              ls -la build/ios/iphonesimulator
+              exit 1
+            fi
+            ditto -c -k --sequesterRsrc --keepParent "${apps[0]}" ../ios-simulator/Pioneiro-Pro-iOS-Simulator.zip
+            unzip -tq ../ios-simulator/Pioneiro-Pro-iOS-Simulator.zip
+          fi
 
       - name: Publicar artefato temporário
         uses: actions/upload-artifact@v7
@@ -230,11 +275,13 @@ jobs:
           cp "$APK" "release/Pioneiro-Pro-${{ inputs.version }}.apk"
           cp "$AAB" "release/Pioneiro-Pro-${{ inputs.version }}.aab"
 
-          if [ -d "artifacts/pioneiro-pro-ios-simulator" ]; then
-            cd artifacts/pioneiro-pro-ios-simulator
-            zip -r "../../release/Pioneiro-Pro-${{ inputs.version }}-iOS-Simulator.zip" .
-            cd ../..
+          SIMULATOR="artifacts/pioneiro-pro-ios-simulator/Pioneiro-Pro-iOS-Simulator.zip"
+          if [ ! -f "$SIMULATOR" ]; then
+            echo "Arquivo iOS Simulator não encontrado."
+            exit 1
           fi
+          unzip -tq "$SIMULATOR"
+          cp "$SIMULATOR" "release/Pioneiro-Pro-${{ inputs.version }}-iOS-Simulator.zip"
 
           ls -lh release
 
