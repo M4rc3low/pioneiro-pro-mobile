@@ -17,7 +17,10 @@ O workflow **Mobile Build** gera automaticamente:
 
 - APK Android;
 - AAB Android;
-- aplicativo para iOS Simulator.
+- aplicativo para iOS Simulator;
+- archive iOS sem assinatura (validação de compilação para iPhone/iPad físico, não instalável).
+
+O workflow também executa em pull requests para validar as duas plataformas antes do merge. A release permanece separada e não publica um IPA sem assinatura.
 
 Os arquivos ficam disponíveis como artifacts na execução do GitHub Actions.
 
@@ -42,7 +45,7 @@ Nunca versionar arquivos de keystore ou senhas no Git.
 
 ## iOS
 
-O código está preparado para iOS e o pipeline valida o build de simulador.
+O pipeline valida o simulador e a compilação de um archive sem assinatura para dispositivo físico. Nenhuma dessas etapas substitui o teste em iPhone/iPad real. A biometria tem uma descrição de uso do Face ID no Info.plist. O geofencing nativo e as notificações de proximidade do Android ainda não têm paridade nativa no iOS; a localização e os avisos internos devem ser testados separadamente.
 
 Para gerar um IPA distribuível:
 
@@ -77,6 +80,18 @@ IPA, em macOS devidamente configurado:
 ```bash
 flet build ipa
 ```
+
+## Testes no Mac antes da assinatura
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+flutter doctor -v
+flet build ios-simulator --no-rich-output --yes
+```
+
+Abra um simulador pelo Xcode e instale o `.app` gerado. Para validar um iPhone físico, configure a assinatura com a conta Apple e use um build de desenvolvimento ou TestFlight. Não confunda o archive sem assinatura do CI com um IPA distribuível. Mantenha o Bundle ID existente e nunca envie certificados, senhas ou perfis de provisionamento ao Git.
 
 ## Checklist antes da loja
 

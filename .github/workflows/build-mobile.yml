@@ -8,6 +8,8 @@ on:
         required: false
         type: boolean
         default: false
+  pull_request:
+    branches: ["main"]
   push:
     branches: ["main"]
     tags:
@@ -146,10 +148,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  ios-simulator:
-    name: iOS Simulator
+  ios:
+    name: iOS ${{ matrix.target }}
     runs-on: macos-latest
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [ios-simulator, ipa]
 
     steps:
       - name: Checkout
@@ -177,10 +183,22 @@ jobs:
           flutter --version
           flet --version
 
-      - name: Construir iOS Simulator
-        run: flet build ios-simulator --no-rich-output --yes
+      - name: Compilar iOS (simulador ou archive sem assinatura)
+        run: flet build ${{ matrix.target }} --no-rich-output --yes
 
-      - name: Publicar artefato
+      - name: Verificar archive para dispositivo físico
+        if: matrix.target == 'ipa'
+        shell: bash
+        run: |
+          ARCHIVE="$(find build -type d -name '*.xcarchive' -print -quit)"
+          if [ -z "$ARCHIVE" ]; then
+            echo "Archive iOS não encontrado."
+            exit 1
+          fi
+          echo "Archive sem assinatura validado: $ARCHIVE"
+
+      - name: Publicar artefato do simulador
+        if: matrix.target == 'ios-simulator'
         uses: actions/upload-artifact@v7
         with:
           name: pioneiro-pro-ios-simulator

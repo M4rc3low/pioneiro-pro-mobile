@@ -67,6 +67,7 @@ icon_background = "#FFFFFF"
 "android.permission.RECEIVE_BOOT_COMPLETED" = true
 
 [tool.flet.ios.info]
+NSFaceIDUsageDescription = "O Pioneiro Pro usa o Face ID, quando ativado por você, para proteger o acesso aos seus dados locais."
 NSLocationWhenInUseUsageDescription = "O Pioneiro Pro usa sua localização para avisar quando você estiver perto de uma visita ou estudante cadastrado."
 NSLocationAlwaysAndWhenInUseUsageDescription = "O Pioneiro Pro pode usar sua localização em segundo plano para identificar visitas próximas."
 NSLocationAlwaysUsageDescription = "O Pioneiro Pro pode usar sua localização em segundo plano para identificar visitas próximas."
