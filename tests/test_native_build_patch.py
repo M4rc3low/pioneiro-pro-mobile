@@ -57,7 +57,8 @@ def test_patch_ios_delegate_registra_callback_uma_vez(tmp_path):
     patch_ios_delegate(delegate)
     patch_ios_delegate(delegate)
     text = delegate.read_text(encoding="utf-8")
-    assert text.count("import flutter_geofence_plugin") == 1
+    assert text.count("import geofencing_service") == 1
+    assert "import flutter_geofence_plugin" not in text
     assert text.count("FlutterGeofencePlugin.setPluginRegistrantCallback") == 1
     assert text.index("setPluginRegistrantCallback") < text.index("return super.application")
 
@@ -69,3 +70,21 @@ def test_flet_jni_override_compatible_with_generated_bindings():
     with (root / "pyproject.toml").open("rb") as file:
         config = tomllib.load(file)
     assert config["tool"]["flet"]["flutter"]["pubspec"]["dependency_overrides"]["jni"] == "1.3.0"
+
+
+def test_patch_ios_delegate_migra_import_legado(tmp_path):
+    delegate = tmp_path / "AppDelegate.swift"
+    delegate.write_text(
+        "import Flutter\nimport flutter_geofence_plugin\nimport UIKit\n"
+        "    FlutterGeofencePlugin.setPluginRegistrantCallback { registry in\n"
+        "      GeneratedPluginRegistrant.register(with: registry)\n"
+        "    }\n"
+        "    return super.application(application, didFinishLaunchingWithOptions: launchOptions)\n",
+        encoding="utf-8",
+    )
+    patch_ios_delegate(delegate)
+    patch_ios_delegate(delegate)
+    text = delegate.read_text(encoding="utf-8")
+    assert "import flutter_geofence_plugin" not in text
+    assert text.count("import geofencing_service") == 1
+    assert text.count("FlutterGeofencePlugin.setPluginRegistrantCallback") == 1

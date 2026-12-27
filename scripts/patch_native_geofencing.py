@@ -54,7 +54,9 @@ def patch_generated(generated_dart: Path) -> None:
 def patch_ios_delegate(delegate: Path) -> None:
     """Register Flutter plugins in the iOS background geofencing engine."""
     text = delegate.read_text(encoding="utf-8")
-    import_line = "import flutter_geofence_plugin"
+    # The v2 pod/module is geofencing_service (not the old plugin name).
+    import_line = "import geofencing_service"
+    text = text.replace("import flutter_geofence_plugin\n", "")
     callback = (
         "    FlutterGeofencePlugin.setPluginRegistrantCallback { registry in\n"
         "      GeneratedPluginRegistrant.register(with: registry)\n"
