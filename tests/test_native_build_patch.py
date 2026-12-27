@@ -60,3 +60,12 @@ def test_patch_ios_delegate_registra_callback_uma_vez(tmp_path):
     assert text.count("import flutter_geofence_plugin") == 1
     assert text.count("FlutterGeofencePlugin.setPluginRegistrantCallback") == 1
     assert text.index("setPluginRegistrantCallback") < text.index("return super.application")
+
+
+def test_flet_jni_override_compatible_with_generated_bindings():
+    import tomllib
+
+    root = Path(__file__).resolve().parents[1]
+    with (root / "pyproject.toml").open("rb") as file:
+        config = tomllib.load(file)
+    assert config["tool"]["flet"]["flutter"]["pubspec"]["dependency_overrides"]["jni"] == "1.3.0"
