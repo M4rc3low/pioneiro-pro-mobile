@@ -5,6 +5,7 @@ from scripts.patch_native_geofencing import (
     IMPORT_LINE,
     PACKAGE_NAME,
     patch_generated,
+    patch_ios_delegate,
     patch_pubspec,
 )
 
@@ -42,3 +43,20 @@ def test_patch_generated_registra_extensao_uma_vez(tmp_path):
     texto = generated.read_text(encoding="utf-8")
     assert texto.count(IMPORT_LINE) == 1
     assert texto.count(EXTENSION_LINE.strip()) == 1
+
+
+def test_patch_ios_delegate_registra_callback_uma_vez(tmp_path):
+    delegate = tmp_path / "AppDelegate.swift"
+    delegate.write_text(
+        "import Flutter\nimport UIKit\n"
+        "class AppDelegate: FlutterAppDelegate {\n"
+        "    return super.application(application, didFinishLaunchingWithOptions: launchOptions)\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    patch_ios_delegate(delegate)
+    patch_ios_delegate(delegate)
+    text = delegate.read_text(encoding="utf-8")
+    assert text.count("import flutter_geofence_plugin") == 1
+    assert text.count("FlutterGeofencePlugin.setPluginRegistrantCallback") == 1
+    assert text.index("setPluginRegistrantCallback") < text.index("return super.application")

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:ui' show DartPluginRegistrant;
 
 import 'package:flet/flet.dart';
@@ -21,6 +22,7 @@ int _notificationId(String regionId) {
 
 Future<Map<String, dynamic>> _readMetadata() async {
   final prefs = await SharedPreferences.getInstance();
+  await prefs.reload();
   final raw = prefs.getString(_metadataKey);
   if (raw == null || raw.isEmpty) return <String, dynamic>{};
 
@@ -40,6 +42,11 @@ Future<void> pioneiroProGeofenceCallback(GeofenceTriggerEvent event) async {
 
   const initSettings = InitializationSettings(
     android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+    iOS: DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    ),
   );
   final notifications = FlutterLocalNotificationsPlugin();
   await notifications.initialize(settings: initSettings);
@@ -54,13 +61,19 @@ Future<void> pioneiroProGeofenceCallback(GeofenceTriggerEvent event) async {
       category: AndroidNotificationCategory.reminder,
       autoCancel: true,
     ),
+    iOS: DarwinNotificationDetails(),
   );
 
   for (final regionId in event.regionIds) {
     final raw = metadata[regionId];
-    final info = raw is Map
-        ? Map<String, dynamic>.from(raw)
-        : <String, dynamic>{};
+    // Ignore events for deleted or disabled regions.
+    if (raw is! Map) continue;
+    final info = Map<String, dynamic>.from(raw);
+    final cooldownKey = 'pioneiro_pro_geofence_cooldown_$regionId';
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await prefs.reload();
+    final last = prefs.getInt(cooldownKey);
+    if (last != null && now >= last && now - last < 7200000) continue;
 
     final nome = (info['nome'] as String?)?.trim();
     final titulo = (info['titulo'] as String?)?.trim();
@@ -81,11 +94,11 @@ Future<void> pioneiroProGeofenceCallback(GeofenceTriggerEvent event) async {
 
     await notifications.show(
       id: _notificationId(regionId),
-      title: notificationTitle,
-      body: '$bodyName está próximo. Toque para abrir o Pioneiro Pro.',
+      title: 'Pioneiro Pro',
+      body: 'Você tem um local próximo. Abra o aplicativo para ver os detalhes.',
       notificationDetails: details,
-      payload: jsonEncode(payload),
     );
+    await prefs.setInt(cooldownKey, now);
   }
 }
 
@@ -126,13 +139,26 @@ class PioneiroProGeofencingService extends FletService {
 
           const notificationSettings = InitializationSettings(
             android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+            iOS: DarwinInitializationSettings(
+              requestAlertPermission: false,
+              requestBadgePermission: false,
+              requestSoundPermission: false,
+            ),
           );
           final notifications = FlutterLocalNotificationsPlugin();
           await notifications.initialize(settings: notificationSettings);
-          final android = notifications.resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>();
-          final notificationGranted =
-              await android?.requestNotificationsPermission() ?? false;
+          final bool notificationGranted;
+          if (Platform.isIOS) {
+            final ios = notifications.resolvePlatformSpecificImplementation<
+                IOSFlutterLocalNotificationsPlugin>();
+            notificationGranted = await ios?.requestPermissions(
+              alert: true, badge: true, sound: true,
+            ) ?? false;
+          } else {
+            final android = notifications.resolvePlatformSpecificImplementation<
+                AndroidFlutterLocalNotificationsPlugin>();
+            notificationGranted = await android?.requestNotificationsPermission() ?? false;
+          }
 
           return (locationGranted && notificationGranted).toString();
 
@@ -150,16 +176,19 @@ class PioneiroProGeofencingService extends FletService {
           }
           final prefs = await SharedPreferences.getInstance();
           await prefs.remove(_metadataKey);
+          await prefs.remove(_lastEventKey);
+          for (final key in prefs.getKeys().where((k) => k.startsWith('pioneiro_pro_geofence_cooldown_'))) {
+            await prefs.remove(key);
+          }
           return 'ok';
 
         case 'sync_regions':
           await _ensureInitialized();
           final params = Map<String, dynamic>.from(args as Map);
           final rawRegions = (params['regions'] as List<dynamic>? ?? const []);
-          if (rawRegions.length > 100) {
-            throw StateError(
-              'Android permite no máximo 100 regiões monitoradas por aplicativo.',
-            );
+          final limit = Platform.isIOS ? 20 : 100;
+          if (rawRegions.length > limit) {
+            throw StateError('Limite de $limit regiões monitoradas por aplicativo.');
           }
 
           final desired = <String, Map<String, dynamic>>{};
@@ -187,6 +216,7 @@ class PioneiroProGeofencingService extends FletService {
 
           for (final id in registered.difference(desired.keys.toSet())) {
             await FlutterGeofencePlugin.removeGeofence(id);
+            await prefs.remove('pioneiro_pro_geofence_cooldown_$id');
             removed++;
           }
 
@@ -236,6 +266,7 @@ class PioneiroProGeofencingService extends FletService {
 
         case 'consume_last_event':
           final prefs = await SharedPreferences.getInstance();
+          await prefs.reload();
           final value = prefs.getString(_lastEventKey) ?? '';
           if (value.isNotEmpty) {
             await prefs.remove(_lastEventKey);

@@ -169,7 +169,7 @@ def configuracoes_view(
         on_proximity_changed()
 
         if native_geofencing is not None:
-            set_mensagem("Avisos nativos por proximidade ativados.")
+            set_mensagem("Permissões concedidas. Atualizando os locais monitorados.")
         elif background_location_granted(resultado.permission):
             set_mensagem("Avisos por proximidade ativados.")
         else:
@@ -582,7 +582,7 @@ def configuracoes_view(
                         ft.Text(
                             "Ao ativar, o app pode usar sua localização em segundo plano "
                             "para comparar sua posição com locais que você cadastrou. "
-                            "As coordenadas permanecem no aparelho.",
+                            "As coordenadas permanecem no aparelho. O sistema limita o monitoramento a até 20 locais no iOS e 100 no Android; revisitas têm prioridade.",
                             size=11,
                             color=ft.Colors.GREY_500,
                         ),

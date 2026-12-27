@@ -45,7 +45,7 @@ Nunca versionar arquivos de keystore ou senhas no Git.
 
 ## iOS
 
-O pipeline valida o simulador e a compilação de um archive sem assinatura para dispositivo físico. Nenhuma dessas etapas substitui o teste em iPhone/iPad real. A biometria tem uma descrição de uso do Face ID no Info.plist. O geofencing nativo e as notificações de proximidade do Android ainda não têm paridade nativa no iOS; a localização e os avisos internos devem ser testados separadamente.
+O pipeline valida o simulador e a compilação de um archive sem assinatura para dispositivo físico. Nenhuma dessas etapas substitui o teste em iPhone/iPad real. A biometria tem uma descrição de uso do Face ID no Info.plist. A integração de geofencing e notificações locais foi estendida ao iOS; precisa de validação no CI e em aparelhos físicos. O limite de regiões é 20 no iOS e 100 no Android.
 
 Para gerar um IPA distribuível:
 
@@ -89,6 +89,10 @@ source .venv/bin/activate
 python -m pip install -e .
 flutter doctor -v
 flet build ios-simulator --no-rich-output --yes
+python scripts/patch_native_geofencing.py build/flutter --ios
+cd build/flutter
+flutter pub get
+flutter build ios --simulator --debug
 ```
 
 Abra um simulador pelo Xcode e instale o `.app` gerado. Para validar um iPhone físico, configure a assinatura com a conta Apple e use um build de desenvolvimento ou TestFlight. Não confunda o archive sem assinatura do CI com um IPA distribuível. Mantenha o Bundle ID existente e nunca envie certificados, senhas ou perfis de provisionamento ao Git.

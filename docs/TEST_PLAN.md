@@ -63,7 +63,8 @@ Repetir os fluxos acima em iPhone/iPad assim que houver ambiente de teste com Ap
 - testar backup/restauração e exportação pelo compartilhamento do sistema;
 - testar teclado, áreas seguras e navegação em telas pequenas;
 - verificar lembretes e avisos internos;
-- registrar como pendente a paridade do geofencing e das notificações nativas de proximidade em segundo plano no iOS.
+- validar geofencing e notificações locais em segundo plano no iOS, incluindo autorização negada/revogada, limite de 20 regiões, desativação, bloqueio do aplicativo e reinicialização;
+- testar cooldown de duas horas e confirmar que a notificação não mostra dados pessoais na tela bloqueada.
 
 A aprovação dos builds de simulador e archive sem assinatura não substitui estes testes físicos.
 

@@ -28,7 +28,7 @@ O recurso de proximidade é opcional e começa desativado em novas instalações
 
 Quando ativado, o Pioneiro Pro compara a localização do aparelho com coordenadas de estudantes ou revisitas que o próprio usuário cadastrou. Essa comparação é feita no dispositivo.
 
-No Android, o usuário pode permitir localização em segundo plano. Quando o processo do aplicativo continua ativo em segundo plano, um alerta de proximidade pode ser apresentado como notificação nativa. No iOS, o sistema aplica suas próprias regras para atualizações de localização em segundo plano.
+No Android e iOS, quando as permissões necessárias são concedidas, o monitoramento de regiões pode apresentar uma notificação local de proximidade. A notificação não exibe nome ou endereço do contato. O usuário pode desativar o recurso nas configurações.
 
 O sistema operacional pode suspender ou encerrar completamente o aplicativo. Por isso, o Pioneiro Pro não garante monitoramento contínuo depois que o processo é totalmente encerrado.
 
@@ -56,7 +56,7 @@ O backup JSON sem senha e as exportações CSV/TXT podem conter informações le
 
 ## Permissões
 
-O aplicativo solicita permissões conforme os recursos habilitados, incluindo localização, localização em segundo plano quando escolhida pelo usuário, notificações no Android e autenticação local quando o bloqueio é ativado.
+O aplicativo solicita permissões conforme os recursos habilitados, incluindo localização, localização em segundo plano quando escolhida pelo usuário, notificações no Android e iOS e autenticação local quando o bloqueio é ativado.
 
 ## Exclusão dos dados
 
