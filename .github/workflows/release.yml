@@ -226,7 +226,15 @@ jobs:
             flutter build ios --simulator --debug --build-name "$APP_VERSION" --build-number "$BUILD_NUMBER"
             rm -rf ../ios-simulator
             mkdir -p ../ios-simulator
-            cp -R build/ios/iphonesimulator/Runner.app ../ios-simulator/
+            shopt -s nullglob
+            apps=(build/ios/iphonesimulator/*.app)
+            if [ "${#apps[@]}" -ne 1 ] || [ ! -f "${apps[0]}/Info.plist" ]; then
+              echo "Esperado exatamente um aplicativo iOS compilado com Info.plist."
+              ls -la build/ios/iphonesimulator
+              exit 1
+            fi
+            ditto -c -k --sequesterRsrc --keepParent "${apps[0]}" ../ios-simulator/Pioneiro-Pro-iOS-Simulator.zip
+            unzip -tq ../ios-simulator/Pioneiro-Pro-iOS-Simulator.zip
           fi
 
       - name: Publicar artefato temporário
@@ -267,11 +275,13 @@ jobs:
           cp "$APK" "release/Pioneiro-Pro-${{ inputs.version }}.apk"
           cp "$AAB" "release/Pioneiro-Pro-${{ inputs.version }}.aab"
 
-          if [ -d "artifacts/pioneiro-pro-ios-simulator" ]; then
-            cd artifacts/pioneiro-pro-ios-simulator
-            zip -r "../../release/Pioneiro-Pro-${{ inputs.version }}-iOS-Simulator.zip" .
-            cd ../..
+          SIMULATOR="artifacts/pioneiro-pro-ios-simulator/Pioneiro-Pro-iOS-Simulator.zip"
+          if [ ! -f "$SIMULATOR" ]; then
+            echo "Arquivo iOS Simulator não encontrado."
+            exit 1
           fi
+          unzip -tq "$SIMULATOR"
+          cp "$SIMULATOR" "release/Pioneiro-Pro-${{ inputs.version }}-iOS-Simulator.zip"
 
           ls -lh release
 

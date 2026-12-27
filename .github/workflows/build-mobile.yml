@@ -220,7 +220,15 @@ jobs:
             flutter build ios --simulator --debug --build-name "$APP_VERSION" --build-number "$BUILD_NUMBER"
             rm -rf ../ios-simulator
             mkdir -p ../ios-simulator
-            cp -R build/ios/iphonesimulator/Runner.app ../ios-simulator/
+            shopt -s nullglob
+            apps=(build/ios/iphonesimulator/*.app)
+            if [ "${#apps[@]}" -ne 1 ] || [ ! -f "${apps[0]}/Info.plist" ]; then
+              echo "Esperado exatamente um aplicativo iOS compilado com Info.plist."
+              ls -la build/ios/iphonesimulator
+              exit 1
+            fi
+            ditto -c -k --sequesterRsrc --keepParent "${apps[0]}" ../ios-simulator/Pioneiro-Pro-iOS-Simulator.zip
+            unzip -tq ../ios-simulator/Pioneiro-Pro-iOS-Simulator.zip
           fi
 
       - name: Verificar archive para dispositivo físico
