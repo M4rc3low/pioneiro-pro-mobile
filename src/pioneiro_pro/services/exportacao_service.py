@@ -16,6 +16,13 @@ TIPOS = {
 }
 
 
+def _csv_text(value: str) -> str:
+    """Prevent text fields from being interpreted as spreadsheet formulas."""
+    if value.lstrip().startswith(("=", "+", "-", "@")) or value.startswith(("\t", "\r", "\n")):
+        return "\'" + value
+    return value
+
+
 class ExportacaoService:
     def __init__(self, atividades: AtividadeRepository) -> None:
         self.atividades = atividades
@@ -38,7 +45,7 @@ class ExportacaoService:
                     item.get("brochuras", 0),
                     item.get("folhetos", 0),
                     item.get("outras_publicacoes", 0),
-                    item["observacao"],
+                    _csv_text(item["observacao"]),
                 ]
             )
 

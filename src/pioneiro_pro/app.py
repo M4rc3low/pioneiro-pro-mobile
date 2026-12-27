@@ -46,7 +46,7 @@ class PioneiroProApp:
         self.visitas = VisitaRepository(self.database)
         self.configuracoes = ConfiguracaoRepository(self.database)
 
-        self.cronometro = CronometroService()
+        self.cronometro = CronometroService(self.database.path.with_suffix(".timer.json"))
         self.backup = BackupService(self.database)
         self.exportacao = ExportacaoService(self.atividades)
         self.lembretes = LembreteService(self.visitas)
@@ -247,6 +247,9 @@ class PioneiroProApp:
         if self.native_geofencing is None:
             return
 
+        if self._bloqueado or self.configuracoes.obter("proximidade_ativa", "0") != "1":
+            return
+
         evento = await self.native_geofencing.consume_last_event()
         if not evento:
             return
@@ -284,7 +287,7 @@ class PioneiroProApp:
 
     def _on_position_change(self, event) -> None:
         config = self.configuracoes.todas()
-        if config.get("proximidade_ativa", "0") != "1":
+        if self._bloqueado or config.get("proximidade_ativa", "0") != "1":
             return
 
         encontrados = self.proximidade.verificar(
@@ -295,6 +298,8 @@ class PioneiroProApp:
             return
 
         item = encontrados[0]
+        for outro in encontrados[1:]:
+            self.proximidade.liberar_alerta(str(outro["chave"]))
         distancia = item["distancia_m"]
         texto = f'{item["nome"]} está a aproximadamente {distancia} m.'
 
@@ -480,6 +485,7 @@ class PioneiroProApp:
     def _dados_restaurados(self) -> None:
         config = self.configuracoes.todas()
         self.page.theme_mode = ft.ThemeMode.DARK
+        self._agendar_sync_geofences()
         self.navigate("dashboard")
 
     def navigate(self, key: str, update_nav: bool = True, **kwargs) -> None:
